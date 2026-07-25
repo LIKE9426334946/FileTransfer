@@ -205,6 +205,7 @@ h1 {
 
 .primary-button,
 .secondary-button,
+.copy-button,
 .download-button,
 .delete-button,
 .icon-button {
@@ -218,6 +219,7 @@ h1 {
 
 .primary-button:hover,
 .secondary-button:hover,
+.copy-button:hover,
 .download-button:hover,
 .delete-button:hover,
 .icon-button:hover {
@@ -308,6 +310,7 @@ h1 {
 }
 
 .icon-button,
+.copy-button,
 .download-button,
 .delete-button {
   padding: 8px 12px;
@@ -381,6 +384,18 @@ h1 {
   color: var(--primary);
   background: var(--primary-soft);
   border: 1px solid #cadefa;
+}
+
+.copy-button {
+  color: #52677f;
+  background: #f5f8fc;
+  border: 1px solid #cedbea;
+}
+
+.copy-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+  transform: none;
 }
 
 .delete-button {
@@ -473,6 +488,7 @@ h1 {
   }
 
   .download-button,
+  .copy-button,
   .delete-button {
     flex: 1;
     text-align: center;

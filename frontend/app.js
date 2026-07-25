@@ -72,16 +72,70 @@ async function readError(response) {
   }
 }
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Public-IP HTTP pages are not always allowed to use the Clipboard API.
+    }
+  }
+
+  const textArea = document.createElement('textarea');
+  textArea.value = text;
+  textArea.setAttribute('readonly', '');
+  textArea.style.position = 'fixed';
+  textArea.style.left = '-9999px';
+  textArea.style.opacity = '0';
+  document.body.appendChild(textArea);
+  textArea.select();
+  textArea.setSelectionRange(0, textArea.value.length);
+
+  const copied = document.execCommand('copy');
+  textArea.remove();
+
+  if (!copied) {
+    throw new Error('浏览器未允许自动复制，请长按下载按钮复制链接');
+  }
+}
+
 function createFileRow(file) {
   const row = fileRowTemplate.content.firstElementChild.cloneNode(true);
   const encodedName = encodeURIComponent(file.name);
+  const downloadUrl = new URL(
+    `/api/files/${encodedName}/download`,
+    window.location.origin
+  ).href;
 
   row.querySelector('.file-name').textContent = file.name;
   row.querySelector('.file-meta').textContent =
     `${formatBytes(file.size)} · ${formatDate(file.modifiedAt)}`;
 
+  const copyButton = row.querySelector('.copy-button');
+  copyButton.addEventListener('click', async () => {
+    copyButton.disabled = true;
+    copyButton.textContent = '复制中';
+
+    try {
+      await copyText(downloadUrl);
+      copyButton.textContent = '已复制';
+      showMessage(`已复制 ${file.name} 的下载链接，可使用 wget 下载`);
+    } catch (error) {
+      copyButton.textContent = '复制链接';
+      showMessage(error.message, true);
+    } finally {
+      window.setTimeout(() => {
+        if (copyButton.isConnected) {
+          copyButton.disabled = false;
+          copyButton.textContent = '复制链接';
+        }
+      }, 1500);
+    }
+  });
+
   const downloadButton = row.querySelector('.download-button');
-  downloadButton.href = `/api/files/${encodedName}/download`;
+  downloadButton.href = downloadUrl;
   downloadButton.setAttribute('download', file.name);
 
   const deleteButton = row.querySelector('.delete-button');
