@@ -79,14 +79,18 @@ http://127.0.0.1:3002
 
 ```bash
 apt update
-apt install -y git nginx nodejs npm
+apt install -y git nginx curl ca-certificates
+
+curl -fsSL https://deb.nodesource.com/setup_22.x -o nodesource_setup.sh
+bash nodesource_setup.sh
+apt install -y nodejs
 
 node --version
 npm --version
 nginx -v
 ```
 
-Node.js 版本需要不低于 18。
+这里安装 Node.js 22，满足项目所需的 Node.js 18 或更高版本。
 
 ### 2. 创建项目目录并下载代码
 

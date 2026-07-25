@@ -111,7 +111,7 @@ app.get('/api/files', async (_request, response, next) => {
     const entries = await fsp.readdir(uploadDirectory, { withFileTypes: true });
     const files = await Promise.all(
       entries
-        .filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
+        .filter((entry) => entry.isFile())
         .map(async (entry) => {
           const stats = await fsp.stat(path.join(uploadDirectory, entry.name));
           return {
