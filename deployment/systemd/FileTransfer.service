@@ -1,0 +1,24 @@
+[Unit]
+Description=FileTransfer Node.js Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+
+WorkingDirectory=/opt/FileTransfer
+
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3002
+Environment=UPLOAD_DIR=/opt/FileTransfer/data/uploads
+
+ExecStart=/usr/bin/node /opt/FileTransfer/backend/server.js
+
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

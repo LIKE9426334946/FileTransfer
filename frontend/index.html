@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#edf5ff" />
+    <title>FileTransfer 文件传输</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">PERSONAL FILE STATION</p>
+          <h1>文件传输</h1>
+          <p class="hero-copy">把文件放到服务器，再从其他设备随时下载。</p>
+        </div>
+        <div class="connection-badge" aria-label="服务器连接状态">
+          <span class="status-dot"></span>
+          服务已连接
+        </div>
+      </header>
+
+      <section class="upload-card" aria-labelledby="upload-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">UPLOAD</p>
+            <h2 id="upload-title">上传文件</h2>
+          </div>
+          <span>单个文件最大 100 MB</span>
+        </div>
+
+        <div id="drop-zone" class="drop-zone" tabindex="0" role="button">
+          <div class="upload-icon" aria-hidden="true">↑</div>
+          <p class="drop-title">拖动文件到这里</p>
+          <p class="drop-help">或者点击选择文件，每次最多选择 20 个</p>
+          <input id="file-input" type="file" multiple hidden />
+          <button id="choose-button" class="secondary-button" type="button">选择文件</button>
+        </div>
+
+        <div id="selection-panel" class="selection-panel" hidden>
+          <div>
+            <strong id="selection-summary"></strong>
+            <p id="selection-names"></p>
+          </div>
+          <button id="upload-button" class="primary-button" type="button">开始上传</button>
+        </div>
+
+        <div id="progress-panel" class="progress-panel" hidden>
+          <div class="progress-copy">
+            <span>正在上传</span>
+            <strong id="progress-text">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="progress-bar" class="progress-bar"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="files-card" aria-labelledby="files-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">FILES</p>
+            <h2 id="files-title">服务器文件</h2>
+          </div>
+          <button id="refresh-button" class="icon-button" type="button" aria-label="刷新文件列表">
+            刷新
+          </button>
+        </div>
+
+        <div id="message" class="message" role="status" hidden></div>
+        <div id="file-list" class="file-list"></div>
+        <div id="empty-state" class="empty-state" hidden>
+          <div aria-hidden="true">◇</div>
+          <p>服务器中还没有文件</p>
+          <span>上传一个文件后，它会显示在这里。</span>
+        </div>
+      </section>
+    </main>
+
+    <template id="file-row-template">
+      <article class="file-row">
+        <div class="file-mark" aria-hidden="true">F</div>
+        <div class="file-info">
+          <strong class="file-name"></strong>
+          <span class="file-meta"></span>
+        </div>
+        <div class="file-actions">
+          <a class="download-button">下载</a>
+          <button class="delete-button" type="button">删除</button>
+        </div>
+      </article>
+    </template>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

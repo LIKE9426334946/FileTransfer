@@ -1,0 +1,17 @@
+{
+  "name": "file-transfer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small personal file transfer website for a single Ubuntu server.",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "multer": "^2.0.2"
+  }
+}

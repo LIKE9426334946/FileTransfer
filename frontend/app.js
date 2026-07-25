@@ -1,0 +1,226 @@
+const fileInput = document.querySelector('#file-input');
+const chooseButton = document.querySelector('#choose-button');
+const uploadButton = document.querySelector('#upload-button');
+const refreshButton = document.querySelector('#refresh-button');
+const dropZone = document.querySelector('#drop-zone');
+const selectionPanel = document.querySelector('#selection-panel');
+const selectionSummary = document.querySelector('#selection-summary');
+const selectionNames = document.querySelector('#selection-names');
+const progressPanel = document.querySelector('#progress-panel');
+const progressText = document.querySelector('#progress-text');
+const progressBar = document.querySelector('#progress-bar');
+const fileList = document.querySelector('#file-list');
+const emptyState = document.querySelector('#empty-state');
+const message = document.querySelector('#message');
+const fileRowTemplate = document.querySelector('#file-row-template');
+
+let selectedFiles = [];
+let messageTimer;
+
+function formatBytes(bytes) {
+  if (bytes === 0) return '0 B';
+
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const unitIndex = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1
+  );
+  const value = bytes / 1024 ** unitIndex;
+  return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function formatDate(isoDate) {
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(new Date(isoDate));
+}
+
+function showMessage(text, isError = false) {
+  clearTimeout(messageTimer);
+  message.textContent = text;
+  message.classList.toggle('is-error', isError);
+  message.hidden = false;
+  messageTimer = setTimeout(() => {
+    message.hidden = true;
+  }, 5000);
+}
+
+function updateSelection(files) {
+  selectedFiles = Array.from(files).slice(0, 20);
+
+  if (!selectedFiles.length) {
+    selectionPanel.hidden = true;
+    return;
+  }
+
+  const totalSize = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+  selectionSummary.textContent = `已选择 ${selectedFiles.length} 个文件 · ${formatBytes(totalSize)}`;
+  selectionNames.textContent = selectedFiles.map((file) => file.name).join('、');
+  selectionPanel.hidden = false;
+}
+
+async function readError(response) {
+  try {
+    const data = await response.json();
+    return data.message || '操作失败';
+  } catch {
+    return '操作失败';
+  }
+}
+
+function createFileRow(file) {
+  const row = fileRowTemplate.content.firstElementChild.cloneNode(true);
+  const encodedName = encodeURIComponent(file.name);
+
+  row.querySelector('.file-name').textContent = file.name;
+  row.querySelector('.file-meta').textContent =
+    `${formatBytes(file.size)} · ${formatDate(file.modifiedAt)}`;
+
+  const downloadButton = row.querySelector('.download-button');
+  downloadButton.href = `/api/files/${encodedName}/download`;
+  downloadButton.setAttribute('download', file.name);
+
+  const deleteButton = row.querySelector('.delete-button');
+  deleteButton.addEventListener('click', async () => {
+    if (!window.confirm(`确定删除“${file.name}”吗？`)) return;
+
+    deleteButton.disabled = true;
+    deleteButton.textContent = '删除中';
+
+    try {
+      const response = await fetch(`/api/files/${encodedName}`, {
+        method: 'DELETE'
+      });
+
+      if (!response.ok) {
+        throw new Error(await readError(response));
+      }
+
+      showMessage(`已删除 ${file.name}`);
+      await loadFiles();
+    } catch (error) {
+      showMessage(error.message, true);
+      deleteButton.disabled = false;
+      deleteButton.textContent = '删除';
+    }
+  });
+
+  return row;
+}
+
+async function loadFiles() {
+  refreshButton.disabled = true;
+  refreshButton.textContent = '刷新中';
+
+  try {
+    const response = await fetch('/api/files', { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    const data = await response.json();
+    fileList.replaceChildren(...data.files.map(createFileRow));
+    emptyState.hidden = data.files.length > 0;
+  } catch (error) {
+    showMessage(error.message, true);
+  } finally {
+    refreshButton.disabled = false;
+    refreshButton.textContent = '刷新';
+  }
+}
+
+function uploadFiles() {
+  if (!selectedFiles.length) return;
+
+  const oversizedFile = selectedFiles.find((file) => file.size > 100 * 1024 * 1024);
+  if (oversizedFile) {
+    showMessage(`${oversizedFile.name} 超过 100 MB`, true);
+    return;
+  }
+
+  const formData = new FormData();
+  selectedFiles.forEach((file) => formData.append('files', file, file.name));
+
+  uploadButton.disabled = true;
+  chooseButton.disabled = true;
+  progressPanel.hidden = false;
+  progressBar.style.width = '0%';
+  progressText.textContent = '0%';
+
+  const request = new XMLHttpRequest();
+  request.open('POST', '/api/files');
+  request.responseType = 'json';
+
+  request.upload.addEventListener('progress', (event) => {
+    if (!event.lengthComputable) return;
+    const percent = Math.round((event.loaded / event.total) * 100);
+    progressBar.style.width = `${percent}%`;
+    progressText.textContent = `${percent}%`;
+  });
+
+  request.addEventListener('load', async () => {
+    uploadButton.disabled = false;
+    chooseButton.disabled = false;
+
+    if (request.status >= 200 && request.status < 300) {
+      showMessage(request.response?.message || '上传成功');
+      selectedFiles = [];
+      fileInput.value = '';
+      selectionPanel.hidden = true;
+      progressPanel.hidden = true;
+      await loadFiles();
+      return;
+    }
+
+    showMessage(request.response?.message || '上传失败', true);
+  });
+
+  request.addEventListener('error', () => {
+    uploadButton.disabled = false;
+    chooseButton.disabled = false;
+    showMessage('网络连接失败，请稍后重试', true);
+  });
+
+  request.send(formData);
+}
+
+chooseButton.addEventListener('click', (event) => {
+  event.stopPropagation();
+  fileInput.click();
+});
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    fileInput.click();
+  }
+});
+
+fileInput.addEventListener('change', () => updateSelection(fileInput.files));
+uploadButton.addEventListener('click', uploadFiles);
+refreshButton.addEventListener('click', loadFiles);
+
+['dragenter', 'dragover'].forEach((eventName) => {
+  dropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    dropZone.classList.add('is-dragging');
+  });
+});
+
+['dragleave', 'drop'].forEach((eventName) => {
+  dropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    dropZone.classList.remove('is-dragging');
+  });
+});
+
+dropZone.addEventListener('drop', (event) => {
+  updateSelection(event.dataTransfer.files);
+});
+
+loadFiles();
