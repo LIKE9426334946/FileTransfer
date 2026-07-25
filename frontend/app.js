@@ -96,7 +96,7 @@ async function copyText(text) {
   textArea.remove();
 
   if (!copied) {
-    throw new Error('浏览器未允许自动复制，请长按下载按钮复制链接');
+    throw new Error('浏览器未允许自动复制，请手动输入 wget 命令');
   }
 }
 
@@ -104,9 +104,10 @@ function createFileRow(file) {
   const row = fileRowTemplate.content.firstElementChild.cloneNode(true);
   const encodedName = encodeURIComponent(file.name);
   const downloadUrl = new URL(
-    `/api/files/${encodedName}/download`,
+    `/api/files/download/${encodedName}`,
     window.location.origin
   ).href;
+  const wgetCommand = `wget "${downloadUrl}"`;
 
   row.querySelector('.file-name').textContent = file.name;
   row.querySelector('.file-meta').textContent =
@@ -118,17 +119,17 @@ function createFileRow(file) {
     copyButton.textContent = '复制中';
 
     try {
-      await copyText(downloadUrl);
+      await copyText(wgetCommand);
       copyButton.textContent = '已复制';
-      showMessage(`已复制 ${file.name} 的下载链接，可使用 wget 下载`);
+      showMessage(`已复制 ${file.name} 的 wget 命令，可直接粘贴执行`);
     } catch (error) {
-      copyButton.textContent = '复制链接';
+      copyButton.textContent = '复制 wget';
       showMessage(error.message, true);
     } finally {
       window.setTimeout(() => {
         if (copyButton.isConnected) {
           copyButton.disabled = false;
-          copyButton.textContent = '复制链接';
+          copyButton.textContent = '复制 wget';
         }
       }, 1500);
     }

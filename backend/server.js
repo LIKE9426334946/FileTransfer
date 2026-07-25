@@ -157,7 +157,7 @@ app.post(
   }
 );
 
-app.get('/api/files/:fileName/download', async (request, response, next) => {
+async function downloadStoredFile(request, response, next) {
   const filePath = resolveStoredFile(request.params.fileName);
 
   if (!filePath) {
@@ -184,7 +184,13 @@ app.get('/api/files/:fileName/download', async (request, response, next) => {
     }
     next(error);
   }
-});
+}
+
+// Keep the file name as the final URL segment so plain `wget "URL"` uses it.
+app.get('/api/files/download/:fileName', downloadStoredFile);
+
+// Backward-compatible route for download links copied by earlier versions.
+app.get('/api/files/:fileName/download', downloadStoredFile);
 
 app.delete('/api/files/:fileName', async (request, response, next) => {
   const filePath = resolveStoredFile(request.params.fileName);
