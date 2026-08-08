@@ -15,6 +15,15 @@ const uploadDirectory = path.resolve(
 
 const maxFileSize = 100 * 1024 * 1024;
 const maxFilesPerUpload = 20;
+const previewableImageExtensions = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+  '.avif'
+]);
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 
@@ -79,6 +88,10 @@ function resolveStoredFile(fileName) {
   return resolvedPath.startsWith(uploadPrefix) ? resolvedPath : null;
 }
 
+function isPreviewableImage(fileName) {
+  return previewableImageExtensions.has(path.extname(fileName).toLowerCase());
+}
+
 const storage = multer.diskStorage({
   destination: (_request, _file, callback) => {
     callback(null, uploadDirectory);
@@ -117,7 +130,8 @@ app.get('/api/files', async (_request, response, next) => {
           return {
             name: entry.name,
             size: stats.size,
-            modifiedAt: stats.mtime.toISOString()
+            modifiedAt: stats.mtime.toISOString(),
+            previewable: isPreviewableImage(entry.name)
           };
         })
     );
@@ -191,6 +205,71 @@ app.get('/api/files/download/:fileName', downloadStoredFile);
 
 // Backward-compatible route for download links copied by earlier versions.
 app.get('/api/files/:fileName/download', downloadStoredFile);
+
+app.get('/api/files/preview/:fileName', async (request, response, next) => {
+  const filePath = resolveStoredFile(request.params.fileName);
+
+  if (!filePath) {
+    response.status(400).json({ message: '文件名无效' });
+    return;
+  }
+
+  if (!isPreviewableImage(request.params.fileName)) {
+    response.status(415).json({ message: '该文件类型不支持在线预览' });
+    return;
+  }
+
+  try {
+    const stats = await fsp.stat(filePath);
+    if (!stats.isFile()) {
+      response.status(404).json({ message: '文件不存在' });
+      return;
+    }
+
+    response.type(path.extname(filePath));
+    response.set('Cache-Control', 'private, max-age=3600');
+    response.set('Content-Disposition', 'inline');
+    response.set('X-Content-Type-Options', 'nosniff');
+    response.sendFile(filePath, (error) => {
+      if (error && !response.headersSent) {
+        next(error);
+      }
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      response.status(404).json({ message: '文件不存在' });
+      return;
+    }
+    next(error);
+  }
+});
+
+app.delete('/api/files', async (_request, response, next) => {
+  try {
+    const entries = await fsp.readdir(uploadDirectory, { withFileTypes: true });
+    const fileNames = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+
+    const deletedFiles = await Promise.all(
+      fileNames.map(async (fileName) => {
+        try {
+          await fsp.unlink(path.join(uploadDirectory, fileName));
+          return true;
+        } catch (error) {
+          if (error.code === 'ENOENT') return false;
+          throw error;
+        }
+      })
+    );
+    const deletedCount = deletedFiles.filter(Boolean).length;
+
+    response.json({
+      message: deletedCount ? `已清空 ${deletedCount} 个文件` : '服务器中没有需要清空的文件',
+      deletedCount
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.delete('/api/files/:fileName', async (request, response, next) => {
   const filePath = resolveStoredFile(request.params.fileName);

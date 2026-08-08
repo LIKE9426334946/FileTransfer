@@ -2,6 +2,7 @@ const fileInput = document.querySelector('#file-input');
 const chooseButton = document.querySelector('#choose-button');
 const uploadButton = document.querySelector('#upload-button');
 const refreshButton = document.querySelector('#refresh-button');
+const clearButton = document.querySelector('#clear-button');
 const dropZone = document.querySelector('#drop-zone');
 const selectionPanel = document.querySelector('#selection-panel');
 const selectionSummary = document.querySelector('#selection-summary');
@@ -13,8 +14,14 @@ const fileList = document.querySelector('#file-list');
 const emptyState = document.querySelector('#empty-state');
 const message = document.querySelector('#message');
 const fileRowTemplate = document.querySelector('#file-row-template');
+const previewModal = document.querySelector('#preview-modal');
+const previewBackdrop = document.querySelector('#preview-backdrop');
+const previewClose = document.querySelector('#preview-close');
+const previewTitle = document.querySelector('#preview-title');
+const previewImage = document.querySelector('#preview-image');
 
 let selectedFiles = [];
+let currentFiles = [];
 let messageTimer;
 
 function formatBytes(bytes) {
@@ -100,6 +107,24 @@ async function copyText(text) {
   }
 }
 
+function openPreview(file) {
+  const encodedName = encodeURIComponent(file.name);
+  previewTitle.textContent = file.name;
+  previewImage.alt = file.name;
+  previewImage.src = `/api/files/preview/${encodedName}`;
+  previewModal.hidden = false;
+  document.body.classList.add('preview-open');
+  previewClose.focus();
+}
+
+function closePreview() {
+  if (previewModal.hidden) return;
+  previewModal.hidden = true;
+  previewImage.removeAttribute('src');
+  previewImage.alt = '';
+  document.body.classList.remove('preview-open');
+}
+
 function createFileRow(file) {
   const row = fileRowTemplate.content.firstElementChild.cloneNode(true);
   const encodedName = encodeURIComponent(file.name);
@@ -112,6 +137,14 @@ function createFileRow(file) {
   row.querySelector('.file-name').textContent = file.name;
   row.querySelector('.file-meta').textContent =
     `${formatBytes(file.size)} · ${formatDate(file.modifiedAt)}`;
+
+  const previewButton = row.querySelector('.preview-button');
+  if (file.previewable) {
+    previewButton.hidden = false;
+    previewButton.addEventListener('click', () => openPreview(file));
+  } else {
+    previewButton.remove();
+  }
 
   const copyButton = row.querySelector('.copy-button');
   copyButton.addEventListener('click', async () => {
@@ -169,6 +202,7 @@ function createFileRow(file) {
 
 async function loadFiles() {
   refreshButton.disabled = true;
+  clearButton.disabled = true;
   refreshButton.textContent = '刷新中';
 
   try {
@@ -178,13 +212,46 @@ async function loadFiles() {
     }
 
     const data = await response.json();
+    currentFiles = data.files;
     fileList.replaceChildren(...data.files.map(createFileRow));
     emptyState.hidden = data.files.length > 0;
   } catch (error) {
     showMessage(error.message, true);
   } finally {
     refreshButton.disabled = false;
+    clearButton.disabled = currentFiles.length === 0;
     refreshButton.textContent = '刷新';
+  }
+}
+
+async function clearFiles() {
+  if (!currentFiles.length) return;
+
+  const fileCount = currentFiles.length;
+  if (!window.confirm(`确定清空服务器中的 ${fileCount} 个文件吗？此操作无法撤销。`)) {
+    return;
+  }
+
+  clearButton.disabled = true;
+  refreshButton.disabled = true;
+  clearButton.textContent = '清空中';
+
+  try {
+    const response = await fetch('/api/files', { method: 'DELETE' });
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    const data = await response.json();
+    closePreview();
+    showMessage(data.message || '文件已全部清空');
+    await loadFiles();
+  } catch (error) {
+    showMessage(error.message, true);
+  } finally {
+    clearButton.textContent = '清空全部';
+    clearButton.disabled = currentFiles.length === 0;
+    refreshButton.disabled = false;
   }
 }
 
@@ -259,6 +326,17 @@ dropZone.addEventListener('keydown', (event) => {
 fileInput.addEventListener('change', () => updateSelection(fileInput.files));
 uploadButton.addEventListener('click', uploadFiles);
 refreshButton.addEventListener('click', loadFiles);
+clearButton.addEventListener('click', clearFiles);
+previewClose.addEventListener('click', closePreview);
+previewBackdrop.addEventListener('click', closePreview);
+previewImage.addEventListener('error', () => {
+  if (!previewModal.hidden) {
+    showMessage('图片加载失败，请稍后重试', true);
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closePreview();
+});
 
 ['dragenter', 'dragover'].forEach((eventName) => {
   dropZone.addEventListener(eventName, (event) => {

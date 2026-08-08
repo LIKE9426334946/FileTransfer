@@ -63,9 +63,14 @@
             <p class="section-kicker">FILES</p>
             <h2 id="files-title">服务器文件</h2>
           </div>
-          <button id="refresh-button" class="icon-button" type="button" aria-label="刷新文件列表">
-            刷新
-          </button>
+          <div class="heading-actions">
+            <button id="clear-button" class="danger-button" type="button" disabled>
+              清空全部
+            </button>
+            <button id="refresh-button" class="icon-button" type="button" aria-label="刷新文件列表">
+              刷新
+            </button>
+          </div>
         </div>
 
         <div id="message" class="message" role="status" hidden></div>
@@ -86,12 +91,33 @@
           <span class="file-meta"></span>
         </div>
         <div class="file-actions">
+          <button class="preview-button" type="button" hidden>预览</button>
           <button class="copy-button" type="button">复制 wget</button>
           <a class="download-button">下载</a>
           <button class="delete-button" type="button">删除</button>
         </div>
       </article>
     </template>
+
+    <div
+      id="preview-modal"
+      class="preview-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="preview-title"
+      hidden
+    >
+      <button id="preview-backdrop" class="preview-backdrop" type="button" aria-label="关闭预览"></button>
+      <section class="preview-dialog">
+        <header class="preview-header">
+          <strong id="preview-title"></strong>
+          <button id="preview-close" class="preview-close" type="button" aria-label="关闭预览">×</button>
+        </header>
+        <div class="preview-stage">
+          <img id="preview-image" alt="" />
+        </div>
+      </section>
+    </div>
 
     <script src="/app.js" defer></script>
   </body>
