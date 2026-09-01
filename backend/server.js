@@ -15,6 +15,7 @@ const uploadDirectory = path.resolve(
 
 const maxFileSize = 100 * 1024 * 1024;
 const maxFilesPerUpload = 20;
+const maxEditableTextSize = 5 * 1024 * 1024;
 const previewableImageExtensions = new Set([
   '.png',
   '.jpg',
@@ -24,6 +25,7 @@ const previewableImageExtensions = new Set([
   '.bmp',
   '.avif'
 ]);
+const editableTextExtensions = new Set(['.txt']);
 
 fs.mkdirSync(uploadDirectory, { recursive: true });
 
@@ -92,6 +94,10 @@ function isPreviewableImage(fileName) {
   return previewableImageExtensions.has(path.extname(fileName).toLowerCase());
 }
 
+function isEditableText(fileName) {
+  return editableTextExtensions.has(path.extname(fileName).toLowerCase());
+}
+
 const storage = multer.diskStorage({
   destination: (_request, _file, callback) => {
     callback(null, uploadDirectory);
@@ -114,6 +120,7 @@ const upload = multer({
 });
 
 app.disable('x-powered-by');
+app.use(express.json({ limit: maxEditableTextSize * 6 + 64 * 1024 }));
 
 app.get('/api/health', (_request, response) => {
   response.json({ ok: true });
@@ -131,7 +138,8 @@ app.get('/api/files', async (_request, response, next) => {
             name: entry.name,
             size: stats.size,
             modifiedAt: stats.mtime.toISOString(),
-            previewable: isPreviewableImage(entry.name)
+            previewable: isPreviewableImage(entry.name),
+            editable: isEditableText(entry.name)
           };
         })
     );
@@ -244,6 +252,116 @@ app.get('/api/files/preview/:fileName', async (request, response, next) => {
   }
 });
 
+app.get('/api/files/text/:fileName', async (request, response, next) => {
+  const filePath = resolveStoredFile(request.params.fileName);
+
+  if (!filePath) {
+    response.status(400).json({ message: '文件名无效' });
+    return;
+  }
+
+  if (!isEditableText(request.params.fileName)) {
+    response.status(415).json({ message: '只能在线编辑 TXT 文件' });
+    return;
+  }
+
+  try {
+    const stats = await fsp.stat(filePath);
+    if (!stats.isFile()) {
+      response.status(404).json({ message: '文件不存在' });
+      return;
+    }
+
+    if (stats.size > maxEditableTextSize) {
+      response.status(413).json({ message: '在线编辑的 TXT 文件不能超过 5 MB' });
+      return;
+    }
+
+    const buffer = await fsp.readFile(filePath);
+    let content;
+
+    try {
+      content = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch {
+      response.status(415).json({ message: '该 TXT 文件不是 UTF-8 编码，无法安全编辑' });
+      return;
+    }
+
+    response.set('Cache-Control', 'no-store');
+    response.json({
+      name: request.params.fileName,
+      content,
+      size: stats.size,
+      modifiedAt: stats.mtime.toISOString()
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      response.status(404).json({ message: '文件不存在' });
+      return;
+    }
+    next(error);
+  }
+});
+
+app.put('/api/files/text/:fileName', async (request, response, next) => {
+  const filePath = resolveStoredFile(request.params.fileName);
+
+  if (!filePath) {
+    response.status(400).json({ message: '文件名无效' });
+    return;
+  }
+
+  if (!isEditableText(request.params.fileName)) {
+    response.status(415).json({ message: '只能在线编辑 TXT 文件' });
+    return;
+  }
+
+  const { content, expectedModifiedAt } = request.body || {};
+  if (typeof content !== 'string') {
+    response.status(400).json({ message: 'TXT 内容格式无效' });
+    return;
+  }
+
+  const contentSize = Buffer.byteLength(content, 'utf8');
+  if (contentSize > maxEditableTextSize) {
+    response.status(413).json({ message: '在线编辑的 TXT 文件不能超过 5 MB' });
+    return;
+  }
+
+  try {
+    const stats = await fsp.stat(filePath);
+    if (!stats.isFile()) {
+      response.status(404).json({ message: '文件不存在' });
+      return;
+    }
+
+    if (
+      typeof expectedModifiedAt === 'string' &&
+      expectedModifiedAt !== stats.mtime.toISOString()
+    ) {
+      response.status(409).json({
+        message: '文件已被其他设备修改，请关闭编辑器并重新打开后再编辑'
+      });
+      return;
+    }
+
+    await fsp.writeFile(filePath, content, 'utf8');
+    const updatedStats = await fsp.stat(filePath);
+
+    response.json({
+      message: 'TXT 文件已保存',
+      size: updatedStats.size,
+      modifiedAt: updatedStats.mtime.toISOString()
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      response.status(404).json({ message: '文件不存在' });
+      return;
+    }
+    next(error);
+  }
+});
+
 app.delete('/api/files', async (_request, response, next) => {
   try {
     const entries = await fsp.readdir(uploadDirectory, { withFileTypes: true });
@@ -304,6 +422,16 @@ app.use((request, response) => {
 
 app.use((error, _request, response, _next) => {
   console.error(error);
+
+  if (error.type === 'entity.too.large') {
+    response.status(413).json({ message: '在线编辑的 TXT 文件不能超过 5 MB' });
+    return;
+  }
+
+  if (error instanceof SyntaxError && error.status === 400) {
+    response.status(400).json({ message: '请求内容格式无效' });
+    return;
+  }
 
   if (error instanceof multer.MulterError) {
     if (error.code === 'LIMIT_FILE_SIZE') {

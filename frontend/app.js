@@ -19,10 +19,20 @@ const previewBackdrop = document.querySelector('#preview-backdrop');
 const previewClose = document.querySelector('#preview-close');
 const previewTitle = document.querySelector('#preview-title');
 const previewImage = document.querySelector('#preview-image');
+const textEditorModal = document.querySelector('#text-editor-modal');
+const textEditorBackdrop = document.querySelector('#text-editor-backdrop');
+const textEditorClose = document.querySelector('#text-editor-close');
+const textEditorCancel = document.querySelector('#text-editor-cancel');
+const textEditorSave = document.querySelector('#text-editor-save');
+const textEditorTitle = document.querySelector('#text-editor-title');
+const textEditorStatus = document.querySelector('#text-editor-status');
+const textEditorInput = document.querySelector('#text-editor-input');
 
 let selectedFiles = [];
 let currentFiles = [];
 let messageTimer;
+let editorState = null;
+let editorRequestId = 0;
 
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
@@ -113,7 +123,7 @@ function openPreview(file) {
   previewImage.alt = file.name;
   previewImage.src = `/api/files/preview/${encodedName}`;
   previewModal.hidden = false;
-  document.body.classList.add('preview-open');
+  document.body.classList.add('modal-open');
   previewClose.focus();
 }
 
@@ -122,7 +132,146 @@ function closePreview() {
   previewModal.hidden = true;
   previewImage.removeAttribute('src');
   previewImage.alt = '';
-  document.body.classList.remove('preview-open');
+  if (textEditorModal.hidden) {
+    document.body.classList.remove('modal-open');
+  }
+}
+
+function hasUnsavedTextChanges() {
+  return Boolean(editorState && textEditorInput.value !== editorState.originalContent);
+}
+
+function updateEditorStatus() {
+  if (!editorState || textEditorInput.disabled) return;
+
+  const changed = hasUnsavedTextChanges();
+  textEditorStatus.textContent = changed ? '有未保存的修改' : '内容已保存';
+  textEditorStatus.classList.remove('is-error');
+  textEditorStatus.classList.toggle('is-unsaved', changed);
+  textEditorSave.disabled = !changed;
+}
+
+async function openTextEditor(file) {
+  const requestId = ++editorRequestId;
+  const encodedName = encodeURIComponent(file.name);
+
+  closePreview();
+  editorState = null;
+  textEditorTitle.textContent = file.name;
+  textEditorStatus.textContent = '正在读取…';
+  textEditorStatus.classList.remove('is-error', 'is-unsaved');
+  textEditorInput.value = '';
+  textEditorInput.disabled = true;
+  textEditorSave.disabled = true;
+  textEditorModal.hidden = false;
+  document.body.classList.add('modal-open');
+  textEditorClose.focus();
+
+  try {
+    const response = await fetch(`/api/files/text/${encodedName}`, {
+      cache: 'no-store'
+    });
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    const data = await response.json();
+    if (requestId !== editorRequestId || textEditorModal.hidden) return;
+
+    editorState = {
+      fileName: file.name,
+      modifiedAt: data.modifiedAt,
+      originalContent: data.content
+    };
+    textEditorInput.value = data.content;
+    textEditorInput.disabled = false;
+    updateEditorStatus();
+    textEditorInput.focus();
+  } catch (error) {
+    if (requestId !== editorRequestId || textEditorModal.hidden) return;
+    textEditorStatus.textContent = error.message;
+    textEditorStatus.classList.add('is-error');
+    showMessage(error.message, true);
+  }
+}
+
+function closeTextEditor(force = false) {
+  if (textEditorModal.hidden) return true;
+
+  if (
+    !force &&
+    hasUnsavedTextChanges() &&
+    !window.confirm('TXT 文件还有未保存的修改，确定关闭吗？')
+  ) {
+    return false;
+  }
+
+  editorRequestId += 1;
+  editorState = null;
+  textEditorModal.hidden = true;
+  textEditorInput.value = '';
+  textEditorInput.disabled = true;
+  textEditorSave.disabled = true;
+  textEditorStatus.classList.remove('is-error', 'is-unsaved');
+  if (previewModal.hidden) {
+    document.body.classList.remove('modal-open');
+  }
+  return true;
+}
+
+async function saveTextFile() {
+  if (!editorState || textEditorInput.disabled || textEditorSave.disabled) return;
+
+  const activeEditorState = editorState;
+  const content = textEditorInput.value;
+  const encodedName = encodeURIComponent(activeEditorState.fileName);
+  textEditorSave.disabled = true;
+  textEditorInput.disabled = true;
+  textEditorSave.textContent = '保存中';
+  textEditorStatus.textContent = '正在保存…';
+  textEditorStatus.classList.remove('is-error', 'is-unsaved');
+  let saveError = null;
+
+  try {
+    const response = await fetch(`/api/files/text/${encodedName}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        content,
+        expectedModifiedAt: activeEditorState.modifiedAt
+      })
+    });
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    const data = await response.json();
+    if (textEditorModal.hidden || editorState !== activeEditorState) return;
+
+    editorState.originalContent = content;
+    editorState.modifiedAt = data.modifiedAt;
+    textEditorStatus.textContent = '内容已保存';
+    showMessage(data.message || `${editorState.fileName} 已保存`);
+    await loadFiles();
+  } catch (error) {
+    if (textEditorModal.hidden || editorState !== activeEditorState) return;
+
+    saveError = error;
+    textEditorStatus.textContent = error.message;
+    textEditorStatus.classList.add('is-error');
+    showMessage(error.message, true);
+  } finally {
+    if (!textEditorModal.hidden && editorState === activeEditorState) {
+      textEditorInput.disabled = false;
+      textEditorSave.textContent = '保存';
+      if (saveError) {
+        textEditorSave.disabled = !hasUnsavedTextChanges();
+      } else {
+        updateEditorStatus();
+      }
+      textEditorInput.focus();
+    }
+  }
 }
 
 function createFileRow(file) {
@@ -137,6 +286,14 @@ function createFileRow(file) {
   row.querySelector('.file-name').textContent = file.name;
   row.querySelector('.file-meta').textContent =
     `${formatBytes(file.size)} · ${formatDate(file.modifiedAt)}`;
+
+  const editButton = row.querySelector('.edit-button');
+  if (file.editable) {
+    editButton.hidden = false;
+    editButton.addEventListener('click', () => openTextEditor(file));
+  } else {
+    editButton.remove();
+  }
 
   const previewButton = row.querySelector('.preview-button');
   if (file.previewable) {
@@ -329,13 +486,40 @@ refreshButton.addEventListener('click', loadFiles);
 clearButton.addEventListener('click', clearFiles);
 previewClose.addEventListener('click', closePreview);
 previewBackdrop.addEventListener('click', closePreview);
+textEditorClose.addEventListener('click', () => closeTextEditor());
+textEditorCancel.addEventListener('click', () => closeTextEditor());
+textEditorBackdrop.addEventListener('click', () => closeTextEditor());
+textEditorSave.addEventListener('click', saveTextFile);
+textEditorInput.addEventListener('input', updateEditorStatus);
 previewImage.addEventListener('error', () => {
   if (!previewModal.hidden) {
     showMessage('图片加载失败，请稍后重试', true);
   }
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closePreview();
+  if (
+    !textEditorModal.hidden &&
+    event.key.toLowerCase() === 's' &&
+    (event.ctrlKey || event.metaKey)
+  ) {
+    event.preventDefault();
+    saveTextFile();
+    return;
+  }
+
+  if (event.key === 'Escape') {
+    if (!textEditorModal.hidden) {
+      closeTextEditor();
+    } else {
+      closePreview();
+    }
+  }
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (!hasUnsavedTextChanges()) return;
+  event.preventDefault();
+  event.returnValue = '';
 });
 
 ['dragenter', 'dragover'].forEach((eventName) => {

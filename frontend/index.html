@@ -91,6 +91,7 @@
           <span class="file-meta"></span>
         </div>
         <div class="file-actions">
+          <button class="edit-button" type="button" hidden>编辑</button>
           <button class="preview-button" type="button" hidden>预览</button>
           <button class="copy-button" type="button">复制 wget</button>
           <a class="download-button">下载</a>
@@ -116,6 +117,55 @@
         <div class="preview-stage">
           <img id="preview-image" alt="" />
         </div>
+      </section>
+    </div>
+
+    <div
+      id="text-editor-modal"
+      class="text-editor-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="text-editor-title"
+      hidden
+    >
+      <button
+        id="text-editor-backdrop"
+        class="text-editor-backdrop"
+        type="button"
+        aria-label="关闭 TXT 编辑器"
+      ></button>
+      <section class="text-editor-dialog">
+        <header class="text-editor-header">
+          <div>
+            <strong id="text-editor-title"></strong>
+            <span id="text-editor-status">正在读取…</span>
+          </div>
+          <button
+            id="text-editor-close"
+            class="preview-close"
+            type="button"
+            aria-label="关闭 TXT 编辑器"
+          >×</button>
+        </header>
+        <div class="text-editor-body">
+          <textarea
+            id="text-editor-input"
+            aria-label="TXT 文件内容"
+            spellcheck="false"
+            disabled
+          ></textarea>
+        </div>
+        <footer class="text-editor-footer">
+          <span>按 Ctrl/⌘ + S 快速保存</span>
+          <div>
+            <button id="text-editor-cancel" class="editor-cancel-button" type="button">
+              取消
+            </button>
+            <button id="text-editor-save" class="primary-button" type="button" disabled>
+              保存
+            </button>
+          </div>
+        </footer>
       </section>
     </div>
 

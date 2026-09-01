@@ -33,7 +33,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -205,6 +206,7 @@ h1 {
 
 .primary-button,
 .secondary-button,
+.edit-button,
 .preview-button,
 .copy-button,
 .download-button,
@@ -221,6 +223,7 @@ h1 {
 
 .primary-button:hover,
 .secondary-button:hover,
+.edit-button:hover,
 .preview-button:hover,
 .copy-button:hover,
 .download-button:hover,
@@ -314,6 +317,7 @@ h1 {
 }
 
 .icon-button,
+.edit-button,
 .preview-button,
 .copy-button,
 .download-button,
@@ -410,6 +414,12 @@ h1 {
   gap: 8px;
 }
 
+.edit-button {
+  color: #277a65;
+  background: #eaf8f3;
+  border: 1px solid #c4e7dc;
+}
+
 .preview-button {
   color: #6a55b5;
   background: #f1edff;
@@ -482,7 +492,7 @@ h1 {
   border-color: #f2cccc;
 }
 
-body.preview-open {
+body.modal-open {
   overflow: hidden;
 }
 
@@ -583,6 +593,155 @@ body.preview-open {
   box-shadow: 0 8px 32px rgba(21, 40, 62, 0.16);
 }
 
+.text-editor-modal[hidden] {
+  display: none;
+}
+
+.text-editor-modal {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  padding: 22px;
+  place-items: center;
+}
+
+.text-editor-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: rgba(15, 25, 38, 0.72);
+  border: 0;
+  cursor: default;
+  backdrop-filter: blur(6px);
+}
+
+.text-editor-dialog {
+  position: relative;
+  display: flex;
+  width: min(960px, 100%);
+  height: min(760px, calc(100vh - 44px));
+  max-height: calc(100vh - 44px);
+  flex-direction: column;
+  overflow: hidden;
+  background: #f8fbff;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
+  box-shadow: 0 24px 80px rgba(5, 16, 30, 0.35);
+}
+
+.text-editor-header {
+  display: flex;
+  min-height: 66px;
+  padding: 12px 14px 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.text-editor-header > div {
+  min-width: 0;
+}
+
+.text-editor-header strong,
+.text-editor-header span {
+  display: block;
+}
+
+.text-editor-header strong {
+  overflow: hidden;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text-editor-header span {
+  margin-top: 4px;
+  color: var(--success);
+  font-size: 0.74rem;
+}
+
+.text-editor-header span.is-unsaved {
+  color: #b17328;
+}
+
+.text-editor-header span.is-error {
+  color: var(--danger);
+}
+
+.text-editor-body {
+  min-height: 0;
+  flex: 1;
+  padding: 16px;
+}
+
+.text-editor-body textarea {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  resize: none;
+  color: #172536;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.9rem;
+  line-height: 1.7;
+  tab-size: 4;
+  background: #fff;
+  border: 1px solid #cfdce9;
+  border-radius: 12px;
+  outline: none;
+}
+
+.text-editor-body textarea:focus {
+  border-color: #7ea9e1;
+  box-shadow: 0 0 0 3px rgba(61, 120, 216, 0.12);
+}
+
+.text-editor-body textarea:disabled {
+  color: var(--muted);
+  background: #f4f7fa;
+  cursor: wait;
+}
+
+.text-editor-footer {
+  display: flex;
+  min-height: 68px;
+  padding: 12px 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+.text-editor-footer > span {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.text-editor-footer > div {
+  display: flex;
+  gap: 9px;
+}
+
+.editor-cancel-button {
+  padding: 11px 20px;
+  color: var(--muted);
+  font-weight: 750;
+  background: #f7faff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.text-editor-footer .primary-button:disabled {
+  cursor: default;
+}
+
 @media (max-width: 640px) {
   .page-shell {
     width: min(100% - 22px, 920px);
@@ -628,6 +787,8 @@ body.preview-open {
   }
 
   .download-button,
+  .edit-button,
+  .preview-button,
   .copy-button,
   .delete-button {
     text-align: center;
@@ -648,5 +809,40 @@ body.preview-open {
 
   .preview-stage img {
     max-height: calc(100vh - 98px);
+  }
+
+  .text-editor-modal {
+    padding: 10px;
+  }
+
+  .text-editor-dialog {
+    height: calc(100vh - 20px);
+    max-height: calc(100vh - 20px);
+    border-radius: 16px;
+  }
+
+  .text-editor-body {
+    padding: 10px;
+  }
+
+  .text-editor-body textarea {
+    padding: 12px;
+    font-size: 0.86rem;
+  }
+
+  .text-editor-footer {
+    padding: 10px 12px;
+  }
+
+  .text-editor-footer > span {
+    display: none;
+  }
+
+  .text-editor-footer > div {
+    width: 100%;
+  }
+
+  .text-editor-footer button {
+    flex: 1;
   }
 }
